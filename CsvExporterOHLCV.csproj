@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- ===================================================================
+         TWO THINGS TO CHECK before building:
+
+         1) TargetFramework must match YOUR installed ATAS runtime.
+            Easiest way to know: look at your SL Controller's old build
+            output folder. If it built into  bin\...\net8.0-windows\  keep
+            the line below as-is. If it built into  net10.0-windows\  then
+            change the 8 to 10. (ATAS's own Develop branch is now net10,
+            but most stable installs are still net8.)
+
+         2) ATAS_BASE must point at your ATAS install folder (already set
+            to your non-default C:\tools path below).
+         =================================================================== -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <!-- CA1416 = platform-compat noise, CS8002 = unsigned reference; ATAS
+         suppresses both in its own project, so we do too. -->
+    <NoWarn>$(NoWarn);CA1416;CS8002</NoWarn>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <!-- >>> Your ATAS install folder (no trailing backslash needed) <<< -->
+  <PropertyGroup>
+    <ATAS_BASE>C:\tools\ATAS Platform</ATAS_BASE>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="ATAS.Indicators">
+      <HintPath>$(ATAS_BASE)\ATAS.Indicators.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="ATAS.DataFeedsCore">
+      <HintPath>$(ATAS_BASE)\ATAS.DataFeedsCore.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="OFT.Attributes">
+      <HintPath>$(ATAS_BASE)\OFT.Attributes.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="OFT.Rendering">
+      <HintPath>$(ATAS_BASE)\OFT.Rendering.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Utils.Common">
+      <HintPath>$(ATAS_BASE)\Utils.Common.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>
