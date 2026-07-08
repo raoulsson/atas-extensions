@@ -1,0 +1,100 @@
+# atas-extensions
+
+Custom indicators for the [ATAS](https://atas.net/) order-flow platform.
+
+## CSV Exporter (OHLCV)
+
+`CsvExporterOHLCV.cs` is an ATAS custom indicator that exports the bars of the
+current chart to a CSV file as `DateTime;Open;High;Low;Close;Volume`. It renders
+nothing on the chart — it just adds an **Export Now** toggle to the indicator
+settings that acts as a one-shot export button.
+
+### Output format
+
+```
+DateTime;Open;High;Low;Close;Volume
+2026-07-02 14:57:00;29798.25;29800.00;29762.00;29784.75;9235
+2026-07-02 14:58:00;29784.75;29799.00;29773.50;29794.25;6366
+```
+
+- **DateTime** is the bar's *open* time, written in **UTC** (`yyyy-MM-dd HH:mm:ss`).
+  This deliberately avoids day/month ambiguity — parse it as UTC downstream.
+- **Volume** is total contracts traded in the bar (`candle.Volume`).
+- With *Include Delta / Ticks* enabled, two extra columns are appended:
+  `Ticks` (trade count) and `Delta` (aggressive buy − sell volume).
+
+### Settings
+
+| Setting | Default | Notes |
+|---|---|---|
+| Export Now | off | Tick to write the file; resets itself afterward. |
+| Output Folder | `C:\atas-export` | Created automatically if missing. |
+| Delimiter | `;` | |
+| Include Delta / Ticks | off | Adds `Ticks` and `Delta` columns. |
+| Skip Forming (last) Bar | on | The right-most bar may still be in progress with partial volume. |
+
+## Requirements
+
+- **ATAS Platform** (this project is built against a .NET 10 install; see below).
+- **.NET 10 SDK**.
+- **Visual Studio 2022+** or Rider.
+
+## Build
+
+The project references ATAS assemblies directly from the install folder. Two
+things must match your machine:
+
+1. **`ATAS_BASE`** in `CsvExporterOHLCV.csproj` — point it at your ATAS install
+   (default here is `C:\tools\ATAS Platform`, a non-default location).
+2. **`TargetFramework`** must match the .NET runtime your ATAS build uses.
+   This install runs on **.NET 10**, so the project targets `net10.0-windows`.
+
+   > If ATAS is updated to a different runtime, the build fails with
+   > `CS1705: ... uses 'System.Runtime, Version=X' which has a higher version...`.
+   > The fix is to change the `net10.0-windows` line to match, nothing more.
+
+Then build:
+
+```bash
+dotnet build -c Release
+```
+
+The compiled `CsvExporterOHLCV.dll` lands in `bin\Release\net10.0-windows\`.
+
+## Install
+
+Copy the built DLL into the ATAS indicators folder:
+
+```
+%APPDATA%\ATAS\Indicators\
+```
+
+Restart ATAS, then add **CSV Exporter (OHLCV)** from the indicator catalog under
+the **Custom Indicators** category.
+
+## Usage
+
+1. Open the chart / instrument / timeframe you want to export.
+2. Add the CSV Exporter indicator.
+3. In its settings, tick **Export Now**.
+4. The CSV appears in the configured output folder, named
+   `<instrument>_<yyyyMMdd_HHmmss>.csv`.
+
+## Data caveat: thin volume on the oldest bars
+
+Volume in the exported file is only as complete as the historical **tick depth**
+the data provider serves. On a **live CQG feed**, CQG backfills full intraday
+tick/volume history only for a limited window back. The oldest bars in a deep
+chart load — the far edge of your lookback — sit beyond that window, so their
+volume comes through truncated (single-digit values like `2, 3, 4, 5`) even
+though the OHLC looks fine. As you move forward into the range where full tick
+history exists, volume becomes accurate.
+
+This is a property of the feed's historical depth, **not** a bug in the exporter
+or a sign of demo/simulated data — the exporter faithfully writes whatever ATAS
+holds for each bar. Rithmic feeds have the same limitation.
+
+**Practical guidance:** for reliable volume, export only the window you actually
+analyze rather than a deep multi-day load, so every bar sits inside the
+full-tick zone. (A `StartDate` cutoff filter can be added to the indicator to
+enforce this automatically regardless of how much history is loaded.)
