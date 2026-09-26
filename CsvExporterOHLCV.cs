@@ -93,8 +93,11 @@ public class CsvExporterOHLCV : Indicator
                 ? $"DateTime{d}Open{d}High{d}Low{d}Close{d}Volume{d}Ticks{d}Delta"
                 : $"DateTime{d}Open{d}High{d}Low{d}Close{d}Volume");
 
-            // CurrentBar is the index of the right-most bar.
-            var lastBar = SkipLastBar ? CurrentBar - 1 : CurrentBar;
+            // CurrentBar is the NUMBER of bars, not the index of the right-most one: GetCandle(CurrentBar)
+            // throws ArgumentOutOfRange (verified live in DataFeedConnector, 2026-09-26). So the right-most,
+            // possibly still forming bar is CurrentBar - 1. The old `SkipLastBar ? CurrentBar - 1 :
+            // CurrentBar` never skipped anything with SkipLastBar on, and read past the end with it off.
+            var lastBar = SkipLastBar ? CurrentBar - 2 : CurrentBar - 1;
 
             for (int i = 0; i <= lastBar; i++)
             {
