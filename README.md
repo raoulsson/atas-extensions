@@ -2,6 +2,31 @@
 
 Custom indicators for the [ATAS](https://atas.net/) order-flow platform.
 
+## Order Flow Card
+
+`OrderFlowCard/` is an indicator that draws a small card on the chart with **delta**, **volume** and
+**volume per second** of the last few 5-minute periods, also when the chart runs a finer timeframe.
+Drag the card to move it; its place is saved with the chart.
+
+- The figures are the chart's own bars added up, so the chart must be a time chart that divides the
+  period: 1m or 5m for the default. Other charts show a notice in the card.
+- Volume per second is volume divided by the time from the period's open to its last trade, the
+  formula of ATAS's Cluster Statistic.
+- Delta is shaded against the strongest of the last 48 periods.
+
+| Setting | Default | Notes |
+|---|---|---|
+| Period (minutes) | 5 | 1-60 |
+| Periods shown | 4 | The running one is on the right. |
+| Opacity (%) | 50 | Fills only; text and delta colours stay solid. |
+| Scale | 1.0 | 0.6-2.5 |
+
+Build with `dotnet build OrderFlowCard/OrderFlowCard.csproj -c Release` and install
+`OrderFlowCard.dll` like the exporter below. Checks:
+`dotnet run --project OrderFlowCard/tests/OrderFlowCard.Tests.csproj`; given a 1m and a 5m export of
+the Data Feed Connector it also compares the sums with ATAS's own 5m bars. On MNQH7 (2026-12-28)
+12,920 of 12,922 bars were equal. The card has not been seen on a chart yet.
+
 ## CSV Exporter (OHLCV)
 
 `CsvExporterOHLCV.cs` is an ATAS custom indicator that exports the bars of the

@@ -30,6 +30,11 @@
     <ATAS_BASE>C:\tools\ATAS Platform</ATAS_BASE>
   </PropertyGroup>
 
+  <!-- The other indicators have their own projects. -->
+  <ItemGroup>
+    <Compile Remove="OrderFlowCard/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <Reference Include="ATAS.Indicators">
       <HintPath>$(ATAS_BASE)\ATAS.Indicators.dll</HintPath>
