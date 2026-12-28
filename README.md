@@ -35,7 +35,7 @@ Build with `dotnet build OrderFlowCard/OrderFlowCard.csproj -c Release` and inst
 `dotnet run --project OrderFlowCard/tests/OrderFlowCard.Tests.csproj`; given a 1m and a 5m export of
 the Data Feed Connector it also compares the sums with ATAS's own 5m bars. On MNQH7 (2026-12-28)
 12,920 of 12,922 bars were equal. The pace equalled an independent sum
-over 236 seconds of recorded MNQ trades. The card has only been seen drawn offscreen, not on a chart yet.
+over 516 seconds of recorded MNQ trades. Seen live on a MESH7 chart on 2026-12-28, pace included.
 
 ## CSV Exporter (OHLCV)
 
