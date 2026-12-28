@@ -12,7 +12,7 @@ namespace OrderFlowCard;
 
 /// <summary>
 /// A small card on the chart with delta, volume and volume per second of the last few 5-minute periods, whatever
-/// finer timeframe the chart runs. The look follows the Stream Deck Connector's card. Drag it to move it.
+/// finer timeframe the chart runs, and how fast delta is building up right now. The look follows the Stream Deck Connector's card. Drag it to move it.
 /// </summary>
 [DisplayName("Order Flow Card")]
 [Category("Custom")]
@@ -34,6 +34,12 @@ public sealed class OrderFlowCard : Indicator
     private PeriodStats _stats;
     private string _warning = string.Empty;
 
+    private static readonly TimeSpan RedrawEvery = TimeSpan.FromSeconds(1);
+    private FlowPace _pace;
+    private string _paceInstrument;
+    private DateTime _lastTradeTime;
+    private long _lastTradeTick;   // Environment.TickCount64 when it arrived
+
     private RenderFont _title, _body, _value;
     private double _fontScale = -1;
 
@@ -41,7 +47,8 @@ public sealed class OrderFlowCard : Indicator
     private bool _dragging;
     private int _grabX, _grabY;
 
-    private int _periodMinutes = 5, _columns = 4, _opacityPercent = 50;
+    private int _periodMinutes = 5, _columns = 4, _opacityPercent = 50, _paceSeconds = 10;
+    private bool _showPace = true;
     private double _scale = 1.0;
 
     public OrderFlowCard() : base(true)
@@ -68,6 +75,18 @@ public sealed class OrderFlowCard : Indicator
     [Range(0.6, 2.5), Display(Name = "Scale", GroupName = "Card", Order = 3)]
     public double Scale { get => _scale; set { _scale = Math.Clamp(value, 0.6, 2.5); RedrawChart(); } }
 
+    [Display(Name = "Show pace", GroupName = "Pace", Order = 10,
+        Description = "Delta per second as columns from a zero line, newest on the right. Blue up and red down is the usual pace of the last minutes; green and orange is what goes beyond it.")]
+    public bool ShowPace { get => _showPace; set { _showPace = value; RedrawChart(); } }
+
+    [Range(5, 60), Display(Name = "Average over (seconds)", GroupName = "Pace", Order = 11,
+        Description = "Each column is the average of this many seconds. A new one starts every fifth of it.")]
+    public int PaceSeconds
+    {
+        get => _paceSeconds;
+        set { lock (_gate) { _paceSeconds = Math.Clamp(value, 5, 60); _pace = null; } RedrawChart(); }
+    }
+
     // Where the card was dragged to; -1 is the default place. Saved with the chart.
     [Browsable(false)] public int CardX { get; set; } = -1;
     [Browsable(false)] public int CardY { get; set; } = -1;
@@ -93,6 +112,50 @@ public sealed class OrderFlowCard : Indicator
         }
     }
 
+    // The columns have to move on while nothing trades, and then nothing else asks for a redraw.
+    protected override void OnInitialize()
+    {
+        base.OnInitialize();
+        SubscribeToTimer(RedrawEvery, RedrawPace);
+    }
+
+    protected override void OnDispose()
+    {
+        UnsubscribeFromTimer(RedrawEvery, RedrawPace);
+        base.OnDispose();
+    }
+
+    private void RedrawPace() { if (_showPace) RedrawChart(); }
+
+    protected override void OnNewTrade(MarketDataArg trade)
+    {
+        base.OnNewTrade(trade);
+        if (trade is null) return;
+        var delta = trade.Direction switch
+        {
+            TradeDirection.Buy => trade.Volume,
+            TradeDirection.Sell => -trade.Volume,
+            _ => 0m
+        };
+        lock (_gate)
+        {
+            var instrument = InstrumentInfo?.Instrument;
+            if (_pace is null || instrument != _paceInstrument)
+            {
+                _pace = new FlowPace(TimeSpan.FromSeconds(_paceSeconds));
+                _paceInstrument = instrument;
+            }
+            _pace.Add(trade.Time, delta);
+            _lastTradeTime = trade.Time;
+            _lastTradeTick = Environment.TickCount64;
+        }
+    }
+
+    // The market's clock, run on from the last trade: this computer's own may differ, and a replay's always does.
+    private PaceView ReadPace() => _pace is null
+        ? PaceView.Empty
+        : _pace.Read(_lastTradeTime.AddMilliseconds(Environment.TickCount64 - _lastTradeTick));
+
     private TimeSpan ChartPeriod()
     {
         try { return ChartInfo?.GetTimeFrameTypeChartPeriod() ?? TimeSpan.Zero; }
@@ -105,9 +168,11 @@ public sealed class OrderFlowCard : Indicator
         PeriodFlow[] shown;
         var strongest = 0m;
         string warning;
+        PaceView pace;
         lock (_gate)
         {
             warning = _warning;
+            pace = ReadPace();
             var periods = _stats?.Periods;
             var count = periods?.Count ?? 0;
             shown = new PeriodFlow[Math.Min(_columns, count)];
@@ -115,14 +180,15 @@ public sealed class OrderFlowCard : Indicator
             for (var i = Math.Max(0, count - ShadeWindow); i < count; i++) strongest = Math.Max(strongest, Math.Abs(periods[i].Delta));
         }
         if (shown.Length == 0 && warning.Length == 0) return;
-        Draw(context, shown, strongest, warning);
+        Draw(context, ChartInfo.PriceChartContainer.Region, $"{InstrumentInfo?.Instrument}  {_periodMinutes}m",
+            shown, strongest, pace, warning);
     }
 
-    private void Draw(RenderContext context, PeriodFlow[] shown, decimal strongest, string warning)
+    private void Draw(RenderContext context, Rectangle area, string title, PeriodFlow[] shown, decimal strongest,
+        PaceView pace, string warning)
     {
         EnsureFonts();
         int pad = Px(10), gap = Px(3);
-        var title = $"{InstrumentInfo?.Instrument}  {_periodMinutes}m";
         var titleSize = context.MeasureString(title, _title);
         var rowH = context.MeasureString("0", _value).Height + Px(6);
         var labelW = context.MeasureString("Vol/sec", _body).Width + Px(8);
@@ -134,9 +200,9 @@ public sealed class OrderFlowCard : Indicator
             : labelW + shown.Length * cellW + (shown.Length - 1) * gap;
         var width = Math.Max(contentW, titleSize.Width) + 2 * pad;
         var rows = warning.Length > 0 ? 1 : 3;
-        var height = pad + titleSize.Height + gap + rows * rowH + (rows - 1) * gap + pad;
+        var stripH = _showPace && warning.Length == 0 ? 2 * rowH + gap : 0;
+        var height = pad + titleSize.Height + gap + rows * rowH + (rows - 1) * gap + (stripH > 0 ? gap + stripH : 0) + pad;
 
-        var area = ChartInfo.PriceChartContainer.Region;
         var x = CardX < 0 ? area.Left + Px(10) : CardX;
         var y = CardY < 0 ? area.Top + Px(40) : CardY;
         if (area.Width > width) x = Math.Clamp(x, area.Left, area.Right - width);
@@ -153,6 +219,17 @@ public sealed class OrderFlowCard : Indicator
         Row(0, "Delta", p => p.Delta, true);
         Row(1, "Volume", p => p.Volume, false);
         Row(2, "Vol/sec", p => p.VolumePerSecond, false);
+        if (stripH > 0) Pace(top + rows * (rowH + gap));
+
+        void Pace(int stripTop)
+        {
+            context.DrawString("Pace", _body, DimText, new Rectangle(x + pad, stripTop, labelW, rowH), LeftAligned);
+            var now = pace.Columns.Length == 0 ? "..." : pace.Columns[^1].ToString("+0.0;-0.0;0", CultureInfo.InvariantCulture);
+            context.DrawString(now, _value, Color.White, new Rectangle(x + pad, stripTop + rowH + gap, labelW, rowH), LeftAligned);
+            var strip = new Rectangle(x + pad + labelW, stripTop, shown.Length * cellW + (shown.Length - 1) * gap, stripH);
+            context.FillRectangle(Fade(CellFill), strip, Px(3));
+            PaceStrip.Draw(context, strip, pace, Buy, Sell);
+        }
 
         void Row(int row, string label, Func<PeriodFlow, decimal> figure, bool signed)
         {

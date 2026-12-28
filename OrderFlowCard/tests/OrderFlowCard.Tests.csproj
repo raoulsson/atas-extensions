@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../PeriodStats.cs" />
+    <Compile Include="../FlowPace.cs" />
   </ItemGroup>
 </Project>
