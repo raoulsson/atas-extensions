@@ -1,14 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- One project, two platforms, as in atas-strategy-interface, atas-data-feed and pine/atas:
+       windows = classic ATAS (net10.0-windows),
+       mac     = ATAS X on macOS (net10.0, ATAS_CROSS).
+       Picked from the OS; override with -p:AtasTarget=... and -p:ATAS_BASE=... -->
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
+    <AtasTarget Condition="'$(AtasTarget)' == '' and '$(OS)' == 'Windows_NT'">windows</AtasTarget>
+    <AtasTarget Condition="'$(AtasTarget)' == ''">mac</AtasTarget>
+    <TargetFramework Condition="'$(AtasTarget)' == 'windows'">net10.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(AtasTarget)' == 'mac'">net10.0</TargetFramework>
+    <UseWPF Condition="'$(AtasTarget)' == 'windows'">true</UseWPF>
+    <DefineConstants Condition="'$(AtasTarget)' == 'mac'">$(DefineConstants);ATAS_CROSS</DefineConstants>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <NoWarn>$(NoWarn);CA1416;CS8002</NoWarn>
     <!-- Your ATAS install folder -->
-    <ATAS_BASE Condition="'$(ATAS_BASE)' == ''">C:\tools\ATAS Platform</ATAS_BASE>
+    <ATAS_BASE Condition="'$(ATAS_BASE)' == '' and '$(AtasTarget)' == 'windows'">C:\tools\ATAS Platform</ATAS_BASE>
+    <ATAS_BASE Condition="'$(ATAS_BASE)' == ''">/Applications/ATAS X.app/Contents/MonoBundle</ATAS_BASE>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,25 +26,37 @@
 
   <ItemGroup>
     <Reference Include="ATAS.Indicators">
-      <HintPath>$(ATAS_BASE)\ATAS.Indicators.dll</HintPath>
+      <HintPath>$(ATAS_BASE)/ATAS.Indicators.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="ATAS.DataFeedsCore">
-      <HintPath>$(ATAS_BASE)\ATAS.DataFeedsCore.dll</HintPath>
+      <HintPath>$(ATAS_BASE)/ATAS.DataFeedsCore.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="OFT.Attributes">
-      <HintPath>$(ATAS_BASE)\OFT.Attributes.dll</HintPath>
+      <HintPath>$(ATAS_BASE)/OFT.Attributes.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="OFT.Rendering">
-      <HintPath>$(ATAS_BASE)\OFT.Rendering.dll</HintPath>
+      <HintPath>$(ATAS_BASE)/OFT.Rendering.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Utils.Common">
-      <HintPath>$(ATAS_BASE)\Utils.Common.dll</HintPath>
+      <HintPath>$(ATAS_BASE)/Utils.Common.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+
+  <!-- ATAS X ships System.Drawing.Common; compile against its copy, never bundle it. -->
+  <ItemGroup Condition="'$(AtasTarget)' == 'mac'">
+    <Reference Include="System.Drawing.Common">
+      <HintPath>$(ATAS_BASE)/System.Drawing.Common.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="CheckAtasAssemblies" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(ATAS_BASE)/ATAS.Indicators.dll')" Text="ATAS assemblies not found in '$(ATAS_BASE)': pass -p:ATAS_BASE=&lt;the installed ATAS folder&gt;." />
+  </Target>
 
 </Project>

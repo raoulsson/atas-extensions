@@ -31,7 +31,13 @@ Drag the card to move it; its place is saved with the chart.
 | Average over (seconds) | 10 | 5-60. Column step, strip length and the span of "usual" grow with it. |
 
 Build with `dotnet build OrderFlowCard/OrderFlowCard.csproj -c Release` and install
-`OrderFlowCard.dll` like the exporter below. Checks:
+`OrderFlowCard.dll` like the exporter below. The project picks its platform from the OS: classic
+ATAS on Windows (`net10.0-windows`, `C:\tools\ATAS Platform`) or ATAS X on macOS (`net10.0`,
+`/Applications/ATAS X.app/Contents/MonoBundle`, installed to
+`~/Library/Application Support/ATAS/Indicators`); override with `-p:AtasTarget=windows|mac` and
+`-p:ATAS_BASE=...`. The macOS build compiled against ATAS X 8.0.17.641 on 2026-12-29 and was
+installed there; it has not been seen on an ATAS X chart, and the Windows build has not been run
+since the project file gained the second platform. Checks:
 `dotnet run --project OrderFlowCard/tests/OrderFlowCard.Tests.csproj`; given a 1m and a 5m export of
 the Data Feed Connector it also compares the sums with ATAS's own 5m bars. On MNQH7 (2026-12-28)
 12,920 of 12,922 bars were equal. The pace equalled an independent sum
